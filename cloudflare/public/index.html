@@ -63,6 +63,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 a { color: var(--pine); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chips.lists button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chips.lists .lock { font-weight: 500; font-size: 12px; opacity: .75; margin-left: 6px; }
+.chips.lists button.add { border-style: dashed; color: var(--muted); }
+.newlist { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px 12px; align-items: end;
+  border-top: 1px solid var(--line); padding-top: 14px; }
+.newlist .msg { grid-column: 1 / -1; }
+@media (max-width: 520px) { .newlist { grid-template-columns: 1fr auto; } .newlist .field { grid-column: 1 / -1; } }
+.pill.private { background: var(--ink); color: var(--bg); border-color: transparent; }
 .list { display: grid; gap: 12px; }
 .tag {
   position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
@@ -124,8 +132,35 @@ footer { text-align: center; color: var(--muted); font-size: 13px; }
     <p id="lede">Pick something, tap <strong>I'll get this</strong>, and it comes off the list so nobody else buys it too.</p>
   </header>
 
+  <!-- Switch between lists. Shoppers only ever get public lists from the server. -->
+  <nav id="listNav" aria-label="Lists" hidden>
+    <div class="chips lists" id="listChips"></div>
+  </nav>
+
   <!-- Owner tools -->
-  <section id="owner" hidden>
+  <section id="owner" hidden style="display:grid; gap:16px">
+    <div class="panel" id="listPanel">
+      <div class="ownerbar">
+        <h2>This list</h2>
+        <span class="pill" id="listBadge"></span>
+      </div>
+      <form id="listForm" class="grid2" autocomplete="off">
+        <label class="field" style="grid-column: 1 / -1"><span>List name</span><input id="l_name" required maxlength="80"></label>
+        <label class="switch" style="grid-column: 1 / -1"><input type="checkbox" id="l_private"> Private: only you can see it, signed in</label>
+        <div class="actions" style="grid-column: 1 / -1">
+          <button class="primary" type="submit" id="listSave">Save list</button>
+          <button type="button" id="copyLink">Copy share link</button>
+          <button type="button" class="danger" id="deleteList">Delete list</button>
+        </div>
+        <p class="msg" id="listFormMsg" role="status" style="grid-column: 1 / -1"></p>
+      </form>
+      <form id="newListForm" class="newlist" autocomplete="off">
+        <label class="field"><span>New list</span><input id="n_name" required maxlength="80" placeholder="e.g. Birthday, Garage, Books"></label>
+        <label class="switch"><input type="checkbox" id="n_private"> Private</label>
+        <button type="submit" id="newListBtn">Create list</button>
+        <p class="msg" id="newListMsg" role="status"></p>
+      </form>
+    </div>
     <div class="panel">
       <div class="ownerbar">
         <h2 id="formTitle">Add something</h2>
@@ -139,6 +174,7 @@ footer { text-align: center; color: var(--muted); font-size: 13px; }
         <label class="field" style="grid-column: 1 / -1"><span>Link (optional)</span><input id="f_url" type="url" maxlength="2000" placeholder="https://"></label>
         <label class="field" style="grid-column: 1 / -1"><span>Picture link (optional)</span><input id="f_image" type="url" maxlength="2000" placeholder="https:// link to a photo of it"></label>
         <div class="preview" id="imgPreview" hidden></div>
+        <label class="field" style="grid-column: 1 / -1"><span>On list</span><select id="f_list"></select></label>
         <label class="field"><span>Price (optional)</span><input id="f_price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="25.00"></label>
         <label class="field"><span>Want or need</span><select id="f_kind"><option value="want">Want</option><option value="need">Need</option></select></label>
         <label class="field"><span>How much</span><select id="f_priority"><option value="1">Really want</option><option value="2" selected>Would like</option><option value="3">Nice to have</option></select></label>

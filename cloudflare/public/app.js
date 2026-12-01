@@ -4,7 +4,16 @@ const OWNER_NAME = "Trey";
 const $ = (id) => document.getElementById(id);
 const PRIORITY = { 1: "Really want", 2: "Would like", 3: "Nice to have" };
 const money = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" });
-const state = { mode: "shop", items: [], claims: new Map(), filter: "all", editing: null, openClaim: null };
+const state = {
+  mode: "shop", items: [], claims: new Map(), filter: "all", editing: null, openClaim: null,
+  // Which list is showing. "main" is the front page; others are /?list=ID.
+  listId: listFromUrl(), list: null, lists: [],
+};
+function listFromUrl() {
+  const v = new URLSearchParams(location.search).get("list");
+  return v && /^[a-z0-9]{1,32}$/.test(v) ? v : "main";
+}
+const shareUrl = (id) => location.origin + "/" + (id === "main" ? "" : "?list=" + encodeURIComponent(id));
 
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
@@ -60,21 +69,31 @@ document.querySelectorAll(".chips button").forEach((b) => b.addEventListener("cl
 }));
 
 async function loadShop() {
-  const { data, error } = await api("/api/shared", { method: "POST", body: { tokens: Object.values(loadTokens()) } });
+  const { data, error, status } = await api("/api/shared", { method: "POST", body: { list: state.listId, tokens: Object.values(loadTokens()) } });
+  if (status === 404) {
+    state.list = null; state.items = [];
+    showHeader(); renderNav(); render("This list is private, or it doesn't exist any more.");
+    return;
+  }
   if (error) { msg($("listMsg"), "The list didn't load. Refresh to try again.", "err"); return; }
-  state.items = data.items || [];
+  state.list = data.list; state.items = data.items || [];
   msg($("listMsg"), "");
-  render();
+  showHeader(); renderNav(); render();
 }
 
 async function loadOwner() {
-  const { data, error, status } = await api("/api/items" + ($("reveal").checked ? "?claims=1" : ""));
+  const q = "?list=" + encodeURIComponent(state.listId) + ($("reveal").checked ? "&claims=1" : "");
+  const [res, lists] = await Promise.all([api("/api/items" + q), api("/api/lists")]);
+  const { data, error, status } = res;
   if (status === 401) return setMode(false);
+  if (!lists.error) state.lists = lists.data.lists || [];
+  if (status === 404 && state.listId !== "main") return showList("main");
   if (error) { msg($("listMsg"), "Couldn't load your items: " + error, "err"); return; }
-  state.items = data.items || [];
+  state.list = data.list; state.items = data.items || [];
   state.claims = new Map((data.claims || []).map((r) => [r.item_id, r]));
   msg($("listMsg"), "");
-  render();
+  // New items default to the list on screen; an open edit keeps its item's list.
+  showHeader(); renderNav(); fillListForm(); fillListSelect(state.editing ? null : state.listId); render();
 }
 
 const refresh = () => (state.mode === "owner" ? loadOwner() : loadShop());
@@ -83,18 +102,128 @@ function setMode(owner) {
   if (owner) {
     state.mode = "owner";
     $("owner").hidden = false; $("signin").hidden = true; $("ownerLink").hidden = true;
-    $("eyebrow").textContent = "Your list";
-    $("lede").textContent = "Add, edit or remove things here. Family and friends see the same list, minus anything someone has already claimed.";
     return loadOwner();
   }
   state.mode = "shop";
   state.claims = new Map();
   $("reveal").checked = false;
   $("owner").hidden = true; $("ownerLink").hidden = false;
-  $("eyebrow").textContent = "Wish list";
-  $("lede").replaceChildren("Pick something, tap ", el("strong", {}, "I'll get this"), ", and it comes off the list so nobody else buys it too.");
-  return loadShop();
+  return Promise.all([
+    api("/api/lists").then(({ data }) => { state.lists = data?.lists || []; }),
+    loadShop(),
+  ]).then(renderNav);
 }
+
+// ---- lists
+function showList(id) {
+  if (id === state.listId) return;
+  state.listId = id; state.openClaim = null;
+  if (state.editing) fillForm(null);
+  history.replaceState(null, "", id === "main" ? location.pathname : "?list=" + encodeURIComponent(id));
+  msg($("listMsg"), "");
+  return refresh();
+}
+
+function showHeader() {
+  const owner = state.mode === "owner";
+  const l = state.list;
+  $("eyebrow").textContent = owner ? "Your lists" : `${OWNER_NAME}'s wish list`;
+  $("title").textContent = l ? l.name : "List not found";
+  document.title = l ? `${l.name} · ${OWNER_NAME}'s Wish List` : `${OWNER_NAME}'s Wish List`;
+  if (owner) {
+    $("lede").textContent = l?.private
+      ? "This list is private. Only you can see it, and only while signed in."
+      : "Add, edit or remove things here. Family and friends see this list too, minus anything someone has already claimed.";
+  } else {
+    $("lede").replaceChildren("Pick something, tap ", el("strong", {}, "I'll get this"), ", and it comes off the list so nobody else buys it too.");
+  }
+  document.querySelector(".chips:not(.lists)").hidden = !l;
+}
+
+function renderNav() {
+  const owner = state.mode === "owner";
+  const lists = state.lists;
+  const chips = lists.map((l) => el("button", {
+    type: "button", "aria-pressed": String(l.id === state.listId), title: l.name,
+    onclick: () => showList(l.id),
+  }, l.name, owner && l.private ? el("span", { class: "lock" }, "private") : null));
+  if (owner) chips.push(el("button", { type: "button", class: "add", onclick: () => $("n_name").focus() }, "+ New list"));
+  $("listChips").replaceChildren(...chips);
+  // A shopper only sees the switcher when there's somewhere else to go.
+  $("listNav").hidden = !owner && !(lists.length > 1 || (lists.length && !lists.some((l) => l.id === state.listId)));
+}
+
+function fillListForm() {
+  const l = state.list;
+  if (!l) return;
+  $("l_name").value = l.name;
+  $("l_private").checked = l.private;
+  $("listBadge").textContent = l.main ? "Main list" + (l.private ? ", private" : ", public") : l.private ? "Private" : "Public";
+  $("listBadge").className = "pill" + (l.private ? " private" : "");
+  $("deleteList").hidden = l.main;
+  $("deleteList").dataset.confirm = ""; $("deleteList").textContent = "Delete list";
+  $("copyLink").disabled = l.private;
+  $("copyLink").title = l.private ? "Private lists can't be shared." : "";
+  msg($("listFormMsg"), "");
+}
+
+function fillListSelect(selected) {
+  const want = selected || $("f_list").value || state.listId;
+  $("f_list").replaceChildren(...state.lists.map((l) =>
+    el("option", { value: l.id, selected: l.id === want }, l.name + (l.private ? " (private)" : ""))));
+  if (!state.lists.some((l) => l.id === want)) $("f_list").value = state.listId;
+}
+
+$("listForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("l_name").value.trim();
+  if (!name) { msg($("listFormMsg"), "Give the list a name.", "err"); return; }
+  $("listSave").disabled = true;
+  const { error, status } = await api("/api/lists/" + encodeURIComponent(state.listId), { method: "PUT", body: { name, private: $("l_private").checked } });
+  $("listSave").disabled = false;
+  if (status === 401) return setMode(false);
+  if (error) { msg($("listFormMsg"), "Didn't save: " + error, "err"); return; }
+  await loadOwner();
+  msg($("listFormMsg"), "Saved.", "ok");
+});
+
+$("copyLink").addEventListener("click", async () => {
+  const link = shareUrl(state.listId);
+  try { await navigator.clipboard.writeText(link); msg($("listFormMsg"), "Link copied: " + link, "ok"); }
+  catch { msg($("listFormMsg"), "Share this link: " + link, "ok"); }
+});
+
+$("deleteList").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const n = state.items.length;
+  if (btn.dataset.confirm !== "1") {
+    btn.dataset.confirm = "1";
+    btn.textContent = n ? `Tap again to delete it and its ${n} item${n === 1 ? "" : "s"}` : "Tap again to delete";
+    setTimeout(() => { btn.dataset.confirm = ""; btn.textContent = "Delete list"; }, 5000);
+    return;
+  }
+  btn.disabled = true;
+  const gone = state.list?.name;
+  const { error } = await api("/api/lists/" + encodeURIComponent(state.listId), { method: "DELETE", body: {} });
+  btn.disabled = false;
+  if (error) { msg($("listFormMsg"), "Didn't delete: " + error, "err"); return; }
+  await showList("main");
+  msg($("listMsg"), `Deleted the list "${gone}".`, "ok");
+});
+
+$("newListForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("n_name").value.trim();
+  if (!name) { msg($("newListMsg"), "Give the list a name.", "err"); return; }
+  $("newListBtn").disabled = true;
+  const { data, error, status } = await api("/api/lists", { method: "POST", body: { name, private: $("n_private").checked } });
+  $("newListBtn").disabled = false;
+  if (status === 401) return setMode(false);
+  if (error) { msg($("newListMsg"), "Didn't create it: " + error, "err"); return; }
+  $("n_name").value = ""; $("n_private").checked = false; msg($("newListMsg"), "");
+  await showList(data.id);
+  msg($("listMsg"), `Made "${name}". Add the first thing below.`, "ok");
+});
 
 // ---- shopper actions
 async function claim(item, name, btn) {
@@ -126,6 +255,7 @@ function fillForm(item) {
   $("f_image").value = item?.image_url || ""; showPreview();
   $("f_price").value = item?.price ?? ""; $("f_kind").value = item?.kind || "want";
   $("f_priority").value = String(item?.priority || 2); $("f_notes").value = item?.notes || "";
+  fillListSelect(item?.list_id || state.listId);
   $("formTitle").textContent = item ? "Edit item" : "Add something";
   $("saveBtn").textContent = item ? "Save changes" : "Add to list";
   $("cancelEdit").hidden = !item;
@@ -153,6 +283,7 @@ $("itemForm").addEventListener("submit", async (e) => {
     price: $("f_price").value === "" ? null : Number($("f_price").value),
     kind: $("f_kind").value, priority: Number($("f_priority").value),
     notes: $("f_notes").value.trim() || null,
+    list: $("f_list").value || state.listId,
   };
   if (!row.name) { msg($("formMsg"), "Give it a name first.", "err"); return; }
   $("saveBtn").disabled = true;
@@ -164,7 +295,8 @@ $("itemForm").addEventListener("submit", async (e) => {
   if (error) { msg($("formMsg"), "Didn't save: " + error, "err"); return; }
   const was = state.editing;
   fillForm(null);
-  msg($("formMsg"), was ? "Saved." : "Added.", "ok");
+  const elsewhere = row.list !== state.listId ? state.lists.find((l) => l.id === row.list) : null;
+  msg($("formMsg"), elsewhere ? `${was ? "Moved" : "Added"} to "${elsewhere.name}".` : was ? "Saved." : "Added.", "ok");
   loadOwner();
 });
 async function removeItem(item, btn) {
@@ -197,10 +329,14 @@ $("signinForm").addEventListener("submit", async (e) => {
   if (error) { msg($("signinMsg"), error, "err"); return; }
   setMode(true);
 });
-$("signOut").addEventListener("click", async () => { await api("/api/logout", { method: "POST", body: {} }); setMode(false); });
+$("signOut").addEventListener("click", async () => {
+  await api("/api/logout", { method: "POST", body: {} });
+  if (state.list?.private) { state.listId = "main"; history.replaceState(null, "", location.pathname); }
+  setMode(false);
+});
 
 // ---- render
-function render() {
+function render(emptyText) {
   const listEl = $("list"), mineEl = $("mineList");
   const show = (i) => state.filter === "all" || i.kind === state.filter;
   const owner = state.mode === "owner";
@@ -250,7 +386,7 @@ function render() {
   mineEl.replaceChildren(...mine.map(card));
   if (rest.length) listEl.replaceChildren(...rest.map(card));
   else listEl.replaceChildren(el("div", { class: "empty" },
-    owner ? "Your list is empty. Add the first thing above."
+    emptyText ? emptyText : owner ? "This list is empty. Add the first thing above."
       : state.items.length ? "Nothing here under this filter." : `Everything's been claimed, or ${OWNER_NAME} hasn't added anything yet.`));
 }
 

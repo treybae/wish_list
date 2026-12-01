@@ -4,7 +4,15 @@ The Cloudflare-only version of the wish list: no Supabase, free plan.
 
 - `public/` is the page (`index.html`, `app.js`, `_headers`), served as static assets.
 - `src/worker.js` handles `/api/*` and talks to the `wishlist` D1 database.
-- `migrations/` is the D1 schema, the three items copied from Supabase, and a picture link per item (`0003`).
+- `migrations/` is the D1 schema, the three items copied from Supabase, a picture link per item (`0003`), the snow shovel (`0004`) and multiple lists (`0005`).
+
+## Lists
+
+Trey can keep several named lists. The one he had becomes **Main**: public, shown at the front page, and it can't be deleted (it can be renamed or made private). Each other list has a random id and a share link like `https://wishlist.treybae.net/?list=ab3k...`.
+
+- **Public lists** show up for everyone, with a switcher when there's more than one.
+- **Private lists** are only ever returned to the signed-in owner. The Worker refuses them on every shopper route (`/api/lists`, `/api/shared`, `/api/claim`), so a private list's link, its items and its item ids show nothing to anyone else. Making a public list private hides it at once, claims included.
+- **Signed in**, Trey can create a list, rename it, switch it between public and private, copy its share link, delete it (with its items), and move an item to another list from the item's edit form.
 
 ## Pictures
 
@@ -18,11 +26,12 @@ Each item can have a picture link (https only), pasted in the edit form. Items w
 
 ## Deploy
 
-The D1 database already exists and all three migrations are applied.
+The D1 database already exists with migrations `0001` to `0003` applied. Apply the rest before deploying, since this Worker expects the `lists` table.
 
 ```sh
 cd cloudflare
 npx wrangler login
+npx wrangler d1 migrations apply wishlist --remote   # adds the snow shovel and lists
 npx wrangler deploy
 openssl rand -base64 24   # a passphrase; save it in your password manager
 npx wrangler secret put OWNER_PASSWORD

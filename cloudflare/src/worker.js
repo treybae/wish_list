@@ -1,16 +1,24 @@
 // Wish list Worker: serves the page from ./public and a small JSON API under /api.
 //
+// Lists: "main" is the front page. A private list, and everything on it, is
+// only ever returned to the signed-in owner; to anyone else it doesn't exist.
+//
+// Anyone:
+//   GET  /api/lists                         public lists (owner: every list, with item counts)
 // Shoppers (no account):
-//   POST /api/shared   {tokens}            unclaimed items, plus ones this browser claimed
-//   POST /api/claim    {item, token, name}  -> {result: claimed|taken|missing}
+//   POST /api/shared   {list, tokens}      a public list's unclaimed items, plus ones this browser claimed
+//   POST /api/claim    {item, token, name}  -> {result: claimed|taken|missing}; public lists only
 //   POST /api/unclaim  {item, token}        -> {ok}
 // Owner (passphrase sign-in, session cookie):
 //   GET  /api/me                            -> {owner: bool}
 //   POST /api/login    {password}
 //   POST /api/logout
-//   GET  /api/items[?claims=1]              every item, claims only when asked for
-//   POST /api/items                         add
-//   PUT  /api/items/:id                     edit
+//   POST /api/lists    {name, private}      new list
+//   PUT  /api/lists/:id {name, private}      rename, or make private/public
+//   DELETE /api/lists/:id                   delete a list and its items (not main)
+//   GET  /api/items?list=ID[&claims=1]      one list's items, claims only when asked for
+//   POST /api/items    {..., list}          add
+//   PUT  /api/items/:id {..., list}          edit, or move to another list
 //   DELETE /api/items/:id                   remove (its claim goes with it)
 //   DELETE /api/claims/:id                  put an item back on the shared list
 //
@@ -68,7 +76,9 @@ async function api(request, env, url) {
 
   // ---- shoppers
   if (path === "/api/shared" && method === "POST") {
-    const { tokens } = await body(request);
+    const { tokens, list } = await body(request);
+    const listRow = await publicList(env, list === undefined || list === null ? "main" : list);
+    if (!listRow) throw new HttpError(404, "That list is private or doesn't exist.");
     const hashes = [];
     if (Array.isArray(tokens)) {
       for (const t of tokens.slice(0, 200)) if (validToken(t)) hashes.push(await sha256hex(t));
@@ -76,19 +86,22 @@ async function api(request, env, url) {
     const placeholders = hashes.map(() => "?").join(",");
     const mineExpr = hashes.length ? `c.token_hash IN (${placeholders})` : "0";
     const { results } = await env.DB.prepare(
-      `SELECT i.id, i.name, i.url, i.image_url, i.price_cents, i.notes, i.priority, i.kind, i.created_at,
+      `SELECT i.id, i.list_id, i.name, i.url, i.image_url, i.price_cents, i.notes, i.priority, i.kind, i.created_at,
               (c.item_id IS NOT NULL) AS mine
          FROM items i LEFT JOIN claims c ON c.item_id = i.id
-        WHERE c.item_id IS NULL OR ${mineExpr}
+        WHERE i.list_id = ? AND (c.item_id IS NULL OR ${mineExpr})
         ORDER BY i.kind, i.priority, i.created_at`
-    ).bind(...hashes).all();
-    return json({ items: results.map(outItem) });
+    ).bind(listRow.id, ...hashes).all();
+    return json({ list: outList(listRow), items: results.map(outItem) });
   }
 
   if (path === "/api/claim" && method === "POST") {
     const { item, token, name } = await body(request);
     if (typeof item !== "string" || !validToken(token)) throw new HttpError(400, "Bad request.");
-    const exists = await env.DB.prepare("SELECT 1 FROM items WHERE id = ?").bind(item).first();
+    // An item on a private list is treated as missing, so its id leaks nothing.
+    const exists = await env.DB.prepare(
+      "SELECT 1 FROM items i JOIN lists l ON l.id = i.list_id WHERE i.id = ? AND l.is_private = 0"
+    ).bind(item).first();
     if (!exists) return json({ result: "missing" });
     const cleanName = typeof name === "string" ? name.trim().slice(0, 80) || null : null;
     const r = await env.DB.prepare(
@@ -103,6 +116,20 @@ async function api(request, env, url) {
     const r = await env.DB.prepare("DELETE FROM claims WHERE item_id = ? AND token_hash = ?")
       .bind(item, await sha256hex(token)).run();
     return json({ ok: r.meta.changes > 0 });
+  }
+
+  if (path === "/api/lists" && method === "GET") {
+    if (await isOwner(request, env)) {
+      const { results } = await env.DB.prepare(
+        `SELECT l.*, (SELECT COUNT(*) FROM items i WHERE i.list_id = l.id) AS item_count
+           FROM lists l ORDER BY l.is_main DESC, l.created_at`
+      ).all();
+      return json({ lists: results.map(outList) });
+    }
+    const { results } = await env.DB.prepare(
+      "SELECT * FROM lists WHERE is_private = 0 ORDER BY is_main DESC, created_at"
+    ).all();
+    return json({ lists: results.map(outList) });
   }
 
   // ---- owner session
@@ -137,18 +164,56 @@ async function api(request, env, url) {
   }
 
   // ---- owner only from here on
-  if (path === "/api/items" || path.startsWith("/api/items/") || path.startsWith("/api/claims/")) {
+  if (path === "/api/items" || path.startsWith("/api/items/") || path.startsWith("/api/claims/") ||
+      path.startsWith("/api/lists")) {
     if (!(await isOwner(request, env))) throw new HttpError(401, "Sign in first.");
   }
 
+  // ---- lists (owner)
+  if (path === "/api/lists" && method === "POST") {
+    const row = cleanList(await body(request));
+    const id = newListId();
+    await env.DB.prepare("INSERT INTO lists (id, name, is_private) VALUES (?, ?, ?)")
+      .bind(id, row.name, row.is_private).run();
+    return json({ id }, 201);
+  }
+
+  const listMatch = path.match(/^\/api\/lists\/([a-z0-9]{1,32})$/);
+  if (listMatch && method === "PUT") {
+    const row = cleanList(await body(request));
+    const r = await env.DB.prepare(
+      `UPDATE lists SET name = ?, is_private = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`
+    ).bind(row.name, row.is_private, listMatch[1]).run();
+    if (!r.meta.changes) throw new HttpError(404, "That list is gone.");
+    return json({ ok: true });
+  }
+  if (listMatch && method === "DELETE") {
+    const l = await env.DB.prepare("SELECT is_main FROM lists WHERE id = ?").bind(listMatch[1]).first();
+    if (!l) return json({ ok: true });
+    if (l.is_main) throw new HttpError(400, "Your main list can't be deleted.");
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM claims WHERE item_id IN (SELECT id FROM items WHERE list_id = ?)").bind(listMatch[1]),
+      env.DB.prepare("DELETE FROM items WHERE list_id = ?").bind(listMatch[1]),
+      env.DB.prepare("DELETE FROM lists WHERE id = ? AND is_main = 0").bind(listMatch[1]),
+    ]);
+    return json({ ok: true });
+  }
+
+  // ---- items (owner)
   if (path === "/api/items" && method === "GET") {
+    const listId = url.searchParams.get("list") || "main";
+    const listRow = validListId(listId) && await env.DB.prepare("SELECT * FROM lists WHERE id = ?").bind(listId).first();
+    if (!listRow) throw new HttpError(404, "That list is gone.");
     const { results } = await env.DB.prepare(
-      "SELECT * FROM items ORDER BY kind, priority, created_at"
-    ).all();
-    const out = { items: results.map(outItem) };
+      "SELECT * FROM items WHERE list_id = ? ORDER BY kind, priority, created_at"
+    ).bind(listId).all();
+    const out = { list: outList(listRow), items: results.map(outItem) };
     // Claims stay hidden unless the owner asks for them ("Show what's been claimed").
     if (url.searchParams.get("claims") === "1") {
-      const c = await env.DB.prepare("SELECT item_id, claimer_name, created_at FROM claims").all();
+      const c = await env.DB.prepare(
+        `SELECT c.item_id, c.claimer_name, c.created_at FROM claims c
+           JOIN items i ON i.id = c.item_id WHERE i.list_id = ?`
+      ).bind(listId).all();
       out.claims = c.results;
     }
     return json(out);
@@ -156,20 +221,24 @@ async function api(request, env, url) {
 
   if (path === "/api/items" && method === "POST") {
     const row = cleanItem(await body(request));
+    row.list_id ??= "main";
+    await requireList(env, row.list_id);
     const id = crypto.randomUUID();
     await env.DB.prepare(
-      "INSERT INTO items (id, name, url, image_url, price_cents, notes, priority, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-    ).bind(id, row.name, row.url, row.image_url, row.price_cents, row.notes, row.priority, row.kind).run();
+      "INSERT INTO items (id, name, url, image_url, price_cents, notes, priority, kind, list_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, row.name, row.url, row.image_url, row.price_cents, row.notes, row.priority, row.kind, row.list_id).run();
     return json({ id }, 201);
   }
 
   const itemMatch = path.match(/^\/api\/items\/([A-Za-z0-9-]{1,64})$/);
   if (itemMatch && method === "PUT") {
     const row = cleanItem(await body(request));
+    if (row.list_id !== null) await requireList(env, row.list_id);
     const r = await env.DB.prepare(
       `UPDATE items SET name = ?, url = ?, image_url = ?, price_cents = ?, notes = ?, priority = ?, kind = ?,
+              list_id = COALESCE(?, list_id),
               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`
-    ).bind(row.name, row.url, row.image_url, row.price_cents, row.notes, row.priority, row.kind, itemMatch[1]).run();
+    ).bind(row.name, row.url, row.image_url, row.price_cents, row.notes, row.priority, row.kind, row.list_id, itemMatch[1]).run();
     if (!r.meta.changes) throw new HttpError(404, "That item is gone.");
     return json({ ok: true });
   }
@@ -206,9 +275,43 @@ function validToken(t) {
   return typeof t === "string" && t.length >= 20 && t.length <= 100;
 }
 
+function validListId(id) {
+  return typeof id === "string" && /^[a-z0-9]{1,32}$/.test(id);
+}
+
+// Short random id for a new list. It shows up in share links (?list=...), and is
+// unguessable, though a private list stays private even if someone has its id.
+function newListId() {
+  const a = "abcdefghijkmnpqrstuvwxyz23456789";
+  const b = crypto.getRandomValues(new Uint8Array(12));
+  return [...b].map((x) => a[x % a.length]).join("");
+}
+
+async function publicList(env, id) {
+  if (!validListId(id)) return null;
+  return env.DB.prepare("SELECT * FROM lists WHERE id = ? AND is_private = 0").bind(id).first();
+}
+
+async function requireList(env, id) {
+  const ok = validListId(id) && await env.DB.prepare("SELECT 1 FROM lists WHERE id = ?").bind(id).first();
+  if (!ok) throw new HttpError(400, "That list doesn't exist any more.");
+}
+
+function outList(r) {
+  const o = { id: r.id, name: r.name, private: !!r.is_private, main: !!r.is_main };
+  if ("item_count" in r) o.item_count = r.item_count;
+  return o;
+}
+
+function cleanList(b) {
+  const name = typeof b.name === "string" ? b.name.trim() : "";
+  if (name.length < 1 || name.length > 80) throw new HttpError(400, "Give the list a name (up to 80 characters).");
+  return { name, is_private: b.private === true ? 1 : 0 };
+}
+
 function outItem(r) {
   const o = {
-    id: r.id, name: r.name, url: r.url, image_url: r.image_url ?? null, notes: r.notes,
+    id: r.id, list_id: r.list_id, name: r.name, url: r.url, image_url: r.image_url ?? null, notes: r.notes,
     priority: r.priority, kind: r.kind, created_at: r.created_at,
     price: r.price_cents == null ? null : r.price_cents / 100,
   };
@@ -237,7 +340,9 @@ function cleanItem(b) {
   if (notes && notes.length > 1000) throw new HttpError(400, "Notes can be up to 1000 characters.");
   const priority = [1, 2, 3].includes(Number(b.priority)) ? Number(b.priority) : 2;
   const kind = b.kind === "need" ? "need" : "want";
-  return { name, url, image_url, price_cents, notes, priority, kind };
+  // No list given: a new item goes on main, an edited one stays where it is.
+  const list_id = b.list === undefined || b.list === null || b.list === "" ? null : b.list;
+  return { name, url, image_url, price_cents, notes, priority, kind, list_id };
 }
 
 function ownerSecret(env) {
