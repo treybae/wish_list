@@ -1,5 +1,6 @@
 -- Trey's private "Pew" list (asked for on 2026-12-02), with items from Primary
--- Arms, Dead Air, Ranger Point and Avon Protection. Names, prices and pictures as the product pages showed them
+-- Arms, Dead Air, Ranger Point, Avon Protection and Active
+-- Safety Designs. Names, prices and pictures as the product pages showed them
 -- that day. Private: only Trey, signed in, can see this list or its items.
 INSERT OR IGNORE INTO lists (id, name, is_private, is_main, created_at, updated_at) VALUES
   ('kxczq3x9cx5b', 'Pew', 1, 0, '2026-12-02T08:40:00.000Z', '2026-12-02T08:40:00.000Z');
@@ -52,4 +53,10 @@ INSERT OR IGNORE INTO items (id, list_id, name, url, price_cents, notes, priorit
    'https://www.avon-protection.com/products/mitr-m1-half-mask?variant=46323654918381',
    29230, 'Small with PF Filter', 2, 'want',
    'https://cdn.shopify.com/s/files/1/0666/4830/9997/files/MITR-M1EcomImages1280x1280.jpg?v=1738335437',
-   '2026-12-02T08:40:00.008Z', '2026-12-02T08:40:00.008Z');
+   '2026-12-02T08:40:00.008Z', '2026-12-02T08:40:00.008Z'),
+  ('8f2a6d3c-41e7-4b95-b0c8-5d7e19a3f620', 'kxczq3x9cx5b',
+   'Stealth ARC-Fire Trigger V2 - Ambi Kit (0° - 90° - 180°)',
+   'https://activesafetydesigns.com/stealth/stealth-arc-fire-trigger-v2-ambi-kit-0-90-180/',
+   27999, NULL, 2, 'want',
+   'https://cdn11.bigcommerce.com/s-gqf3jibjbn/products/328/images/597/Matte_Black_Dual-Lever_Lock_Assembly__64975.1795329495.386.513.png?c=1',
+   '2026-12-02T08:40:00.009Z', '2026-12-02T08:40:00.009Z');
