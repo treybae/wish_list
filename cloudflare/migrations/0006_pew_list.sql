@@ -40,4 +40,10 @@ INSERT OR IGNORE INTO items (id, list_id, name, url, price_cents, notes, priorit
    'https://rangerpointstore.com/mlok-45-70-govt-six-round-cartridge-holder',
    5900, NULL, 2, 'want',
    'https://cdn11.bigcommerce.com/s-kxlnizhy7c/products/445/images/4618/m-lok-45-70-cartridge-holder-or-450m-cartridge-quiver-six-rounds-or-45-70-ammo-holder__16568.1767984610.500.750.jpg?c=2',
-   '2026-12-02T08:40:00.006Z', '2026-12-02T08:40:00.006Z');
+   '2026-12-02T08:40:00.006Z', '2026-12-02T08:40:00.006Z'),
+  ('b7d41c2e-6a93-4f08-9e15-3c8a2f7d5e61', 'kxczq3x9cx5b',
+   'Henry X Models Ranger Point Precision M-LOK 13.25" Handguard | Most calibers (Black)',
+   'https://rangerpointstore.com/Henry-m-lok-rail-handguard-45-70-30-30-410-38-55-44mag/',
+   17600, NULL, 2, 'want',
+   'https://cdn11.bigcommerce.com/s-kxlnizhy7c/products/476/images/4456/henry-firearms-henry-x-ranger-point-precision-m-lok-handguard-black__94990.1767984249.500.750.jpg?c=2',
+   '2026-12-02T08:40:00.007Z', '2026-12-02T08:40:00.007Z');
