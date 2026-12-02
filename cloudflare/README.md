@@ -4,7 +4,7 @@ The Cloudflare-only version of the wish list: no Supabase, free plan.
 
 - `public/` is the page (`index.html`, `app.js`, `_headers`), served as static assets.
 - `src/worker.js` handles `/api/*` and talks to the `wishlist` D1 database.
-- `migrations/` is the D1 schema, the three items copied from Supabase, a picture link per item (`0003`), the snow shovel (`0004`) and multiple lists (`0005`).
+- `migrations/` is the D1 schema, the three items copied from Supabase, a picture link per item (`0003`), the snow shovel (`0004`), multiple lists (`0005`) and the private Pew list (`0006`).
 
 ## Lists
 
@@ -31,7 +31,7 @@ The D1 database already exists with migrations `0001` to `0003` applied. Apply t
 ```sh
 cd cloudflare
 npx wrangler login
-npx wrangler d1 migrations apply wishlist --remote   # adds the snow shovel and lists
+npx wrangler d1 migrations apply wishlist --remote   # adds the snow shovel, lists and the Pew list
 npx wrangler deploy
 openssl rand -base64 24   # a passphrase; save it in your password manager
 npx wrangler secret put OWNER_PASSWORD
