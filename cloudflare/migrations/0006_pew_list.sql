@@ -1,5 +1,5 @@
 -- Trey's private "Pew" list (asked for on 2026-12-02), with items from Primary
--- Arms, Dead Air and Ranger Point. Names, prices and pictures as the product pages showed them
+-- Arms, Dead Air, Ranger Point and Avon Protection. Names, prices and pictures as the product pages showed them
 -- that day. Private: only Trey, signed in, can see this list or its items.
 INSERT OR IGNORE INTO lists (id, name, is_private, is_main, created_at, updated_at) VALUES
   ('kxczq3x9cx5b', 'Pew', 1, 0, '2026-12-02T08:40:00.000Z', '2026-12-02T08:40:00.000Z');
@@ -46,4 +46,10 @@ INSERT OR IGNORE INTO items (id, list_id, name, url, price_cents, notes, priorit
    'https://rangerpointstore.com/Henry-m-lok-rail-handguard-45-70-30-30-410-38-55-44mag/',
    17600, NULL, 2, 'want',
    'https://cdn11.bigcommerce.com/s-kxlnizhy7c/products/476/images/4456/henry-firearms-henry-x-ranger-point-precision-m-lok-handguard-black__94990.1767984249.500.750.jpg?c=2',
-   '2026-12-02T08:40:00.007Z', '2026-12-02T08:40:00.007Z');
+   '2026-12-02T08:40:00.007Z', '2026-12-02T08:40:00.007Z'),
+  ('3e9c7a51-d2f4-4b86-a0e3-8f15c6b2d947', 'kxczq3x9cx5b',
+   'Avon Protection MITR-M1 Tactical Half-Mask Respirator - Small with PF Filter',
+   'https://www.avon-protection.com/products/mitr-m1-half-mask?variant=46323654918381',
+   29230, 'Small with PF Filter', 2, 'want',
+   'https://cdn.shopify.com/s/files/1/0666/4830/9997/files/MITR-M1EcomImages1280x1280.jpg?v=1738335437',
+   '2026-12-02T08:40:00.008Z', '2026-12-02T08:40:00.008Z');
