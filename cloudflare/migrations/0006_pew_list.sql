@@ -34,4 +34,10 @@ INSERT OR IGNORE INTO items (id, list_id, name, url, price_cents, notes, priorit
    'https://rangerpointstore.com/henry-big-boy-one-piece-firing-pin',
    3900, NULL, 2, 'want',
    'https://cdn11.bigcommerce.com/s-kxlnizhy7c/products/714/images/5087/henry-firearms-henry-big-boy-rifle-upgraded-one-piece-firing-pin-357-mag-44-mag-45-colt__93301.1770664783.500.750.jpg?c=2',
-   '2026-12-02T08:40:00.005Z', '2026-12-02T08:40:00.005Z');
+   '2026-12-02T08:40:00.005Z', '2026-12-02T08:40:00.005Z'),
+  ('5a210f23-3ee6-43c8-89cb-077b27ae1e01', 'kxczq3x9cx5b',
+   'M-LOK 45-70 cartridge holder | 450M Cartridge Quiver Six Rounds | 45 70 Ammo Holder',
+   'https://rangerpointstore.com/mlok-45-70-govt-six-round-cartridge-holder',
+   5900, NULL, 2, 'want',
+   'https://cdn11.bigcommerce.com/s-kxlnizhy7c/products/445/images/4618/m-lok-45-70-cartridge-holder-or-450m-cartridge-quiver-six-rounds-or-45-70-ammo-holder__16568.1767984610.500.750.jpg?c=2',
+   '2026-12-02T08:40:00.006Z', '2026-12-02T08:40:00.006Z');
