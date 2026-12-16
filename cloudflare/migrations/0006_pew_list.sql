@@ -7,10 +7,10 @@ INSERT OR IGNORE INTO lists (id, name, is_private, is_main, created_at, updated_
 
 INSERT OR IGNORE INTO items (id, list_id, name, url, price_cents, notes, priority, kind, image_url, created_at, updated_at) VALUES
   ('a0b6e6da-5b6e-4201-a369-20f4811a4bb5', 'kxczq3x9cx5b',
-   'Streamlight TLR-7 HL-X Multi-Fuel Tactical Weapon Light - 1000 Lumens - Rechargeable SL-B9 - FDE',
-   'https://www.primaryarms.com/streamlight-tlr-7-hl-x-rail-mount-light-1000-lumens-high-low-switch-black',
-   19999, NULL, 2, 'want',
-   'https://image.primaryarms.com/production/SSP%20Applications/NetSuite%20Inc.%20-%20SCA%20Mont%20Blanc/Development/img/69459_01.jpg',
+   'Streamlight TLR-7 HL-X Multi-Fuel Tactical Weapon Light - 1000 Lumens - Rechargeable SL-B9 - Black',
+   'https://www.primaryarms.com/streamlight-tlr-7-hl-x-rail-mount-light-1000-lumens-high-low-switch',
+   18999, NULL, 2, 'want',
+   'https://image.primaryarms.com/production/SSP%20Applications/NetSuite%20Inc.%20-%20SCA%20Mont%20Blanc/Development/img/69458_01.jpg',
    '2026-12-02T08:40:00.001Z', '2026-12-02T08:40:00.001Z'),
   ('c2f3a519-f7a5-474c-aa76-e46b33d5d549', 'kxczq3x9cx5b',
    'Holosun DMS GL6 Enclosed Pistol Red Dot Sight - 2 MOA - Fits Glock Gen6 OR',
